@@ -18,7 +18,7 @@ import os
 
 # For PDF reading
 try:
-    from pypdf import PdfReader
+    import PyPDF2
     PDF_AVAILABLE = True
 except ImportError:
     PDF_AVAILABLE = False
@@ -32,29 +32,9 @@ except ImportError:
 
 # Unnecessary imports removed - We are only using Gemini
 
-# Gemini API
+# Gemini API (Modern Google GenAI Unified SDK)
 from google import genai
 from google.genai import types
-
-
-class GeminiModel:
-    """Small adapter for the current google-genai client API."""
-
-    def __init__(self, api_key: str, model: str, tools=None, generation_config=None):
-        self.client = genai.Client(api_key=api_key)
-        self.model = model
-        self.tools = tools
-        self.generation_config = generation_config or {}
-
-    def generate_content(self, prompt: str):
-        config = dict(self.generation_config)
-        if self.tools == "code_execution":
-            config["tools"] = [types.Tool(code_execution=types.ToolCodeExecution())]
-        return self.client.models.generate_content(
-            model=self.model,
-            contents=prompt,
-            config=types.GenerateContentConfig(**config) if config else None,
-        )
 
 st.set_page_config(
     page_title="AI Agent Control Panel",
@@ -72,35 +52,35 @@ AGENT_TYPES = {
         "description": "Real web research with Google Search grounding",
         "color": "blue",
         "tools": ["google_search"],
-        "model": "gemini-flash-latest"
+        "model": "gemini-2.5-flash"
     },
     "Data Analysis Agent": {
         "icon": "📊",
         "description": "Data analysis and computation with code execution",
         "color": "green",
         "tools": ["code_execution"],
-        "model": "gemini-flash-latest"
+        "model": "gemini-2.5-flash"
     },
     "Content Writer Agent": {
         "icon": "✍️",
         "description": "SEO-friendly content with structured output",
         "color": "purple",
         "tools": ["structured_output"],
-        "model": "gemini-flash-latest"
+        "model": "gemini-2.5-flash"
     },
     "Document Analysis Agent": {
         "icon": "📄",
         "description": "PDF/DOCX analysis with document understanding",
         "color": "cyan",
         "tools": ["document_understanding"],
-        "model": "gemini-flash-latest"
+        "model": "gemini-2.5-flash"
     },
     "Code Assistant Agent": {
         "icon": "💻",
         "description": "Code writing and testing with code execution",
         "color": "red",
         "tools": ["code_execution"],
-        "model": "gemini-flash-latest"
+        "model": "gemini-2.5-flash"
     }
 }
 
@@ -112,10 +92,10 @@ def extract_text_from_pdf(pdf_file) -> str:
     """Extract text from PDF file"""
     try:
         if PDF_AVAILABLE:
-            pdf_reader = PdfReader(pdf_file)
+            pdf_reader = PyPDF2.PdfReader(pdf_file)
             text = ""
             for page in pdf_reader.pages:
-                text += (page.extract_text() or "") + "\n"
+                text += page.extract_text() + "\n"
             return text
         else:
             return "PDF reading library is not installed."
@@ -208,9 +188,8 @@ Statistics:
 # ============================================================================ 
 
 def research_agent_task(query: str, gemini_key: str, additional_context: str = "") -> Dict:
-    """Research Agent - Gemini Flash with Google Search grounding."""
+    """Research Agent - Gemini 2.0 Flash + Google Search (New SDK)"""
     try:
-        # Use new SDK: google.genai
         client = genai.Client(api_key=gemini_key)
         
         # Google Search tool
@@ -230,7 +209,7 @@ def research_agent_task(query: str, gemini_key: str, additional_context: str = "
 {ref_text}
 
 RESEARCH REQUIREMENTS:
-✅ Use current sources and include publication dates
+✅ Use current sources (2024-2026)
 ✅ Check multiple reliable sources
 ✅ Add figures and statistics
 ✅ Evaluate different perspectives
@@ -250,7 +229,7 @@ OUTPUT FORMAT (JSON):
 """
         
         response = client.models.generate_content(
-            model="gemini-flash-latest",
+            model="gemini-2.5-flash",
             contents=prompt,
             config=config
         )
@@ -308,7 +287,7 @@ OUTPUT FORMAT (JSON):
         return {
             "status": "success",
             "agent_type": "Research Agent",
-            "framework": "Gemini 1.5 Flash Lite + Google Search",
+            "framework": "Gemini 2.0 Flash + Google Search",
             "query": query,
             "result": parsed_result,
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -322,17 +301,17 @@ OUTPUT FORMAT (JSON):
         }
 
 # ============================================================================ 
-# DATA ANALYSIS AGENT - Data analysis with LangChain
+# DATA ANALYSIS AGENT - Data analysis with Code Execution
 # ============================================================================ 
 
 def data_analysis_agent_task(data_description: str, gemini_key: str, data_content: str = "") -> Dict:
-    """Data Analysis Agent - Gemini Flash with code execution."""
+    """Data Analysis Agent - Gemini 2.0 Flash + Code Execution (New SDK)"""
     try:
-        # Create model with code execution tool
-        model = GeminiModel(
-            gemini_key,
-            'gemini-flash-latest',
-            tools='code_execution'
+        client = genai.Client(api_key=gemini_key)
+        
+        # Create model config with code execution tool
+        config = types.GenerateContentConfig(
+            tools=[types.Tool(code_execution=types.ToolCodeExecution())]
         )
         
         data_text = f"\n\nData:\n{data_content[:3000]}" if data_content else ""
@@ -389,7 +368,11 @@ OUTPUT FORMAT (JSON):
 
 NOTE: Run real Python code and report the results!"""
         
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=config
+        )
         text = response.text.strip()
         
         try:
@@ -422,7 +405,7 @@ NOTE: Run real Python code and report the results!"""
         return {
             "status": "success",
             "agent_type": "Data Analysis Agent",
-            "framework": "Gemini 1.5 Flash Lite + Code Execution",
+            "framework": "Gemini 2.0 Flash + Code Execution",
             "result": parsed_result,
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
@@ -439,8 +422,10 @@ NOTE: Run real Python code and report the results!"""
 # ============================================================================ 
 
 def content_writer_agent_task(topic: str, content_type: str, gemini_key: str, reference_content: str = "") -> Dict:
-    """Content Writer Agent - Gemini Flash with structured output."""
+    """Content Writer Agent - Gemini 2.0 Flash + Structured Output (Content-Type Specific)"""
     try:
+        client = genai.Client(api_key=gemini_key)
+        
         # Custom settings based on content type
         content_specs = {
             "Article": {
@@ -490,24 +475,20 @@ def content_writer_agent_task(topic: str, content_type: str, gemini_key: str, re
         spec = content_specs.get(content_type, content_specs["Article"])
         
         # Generation config for structured output
-        model = GeminiModel(
-            gemini_key,
-            'gemini-flash-latest',
-            generation_config={
-                "response_mime_type": "application/json",
-                "response_schema": {
-                    "type": "object",
-                    "properties": {
-                        "title": {"type": "string"},
-                        "content": {"type": "string"},
-                        "keywords": {"type": "array", "items": {"type": "string"}},
-                        "summary": {"type": "string"},
-                        "seo_score": {"type": "string"},
-                        "target_audience": {"type": "string"},
-                        "visual_suggestions": {"type": "array", "items": {"type": "string"}},
-                        "hashtags": {"type": "array", "items": {"type": "string"}},
-                        "cta": {"type": "string"}
-                    }
+        config = types.GenerateContentConfig(
+            response_mime_type="application/json",
+            response_schema={
+                "type": "object",
+                "properties": {
+                    "title": {"type": "string"},
+                    "content": {"type": "string"},
+                    "keywords": {"type": "array", "items": {"type": "string"}},
+                    "summary": {"type": "string"},
+                    "seo_score": {"type": "string"},
+                    "target_audience": {"type": "string"},
+                    "visual_suggestions": {"type": "array", "items": {"type": "string"}},
+                    "hashtags": {"type": "array", "items": {"type": "string"}},
+                    "cta": {"type": "string"}
                 }
             }
         )
@@ -540,7 +521,11 @@ OUTPUT REQUIREMENTS:
 
 NOTE: Use a {spec['tone']} language suitable for the {content_type} format!"""
         
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=config
+        )
         parsed_result = json.loads(response.text)
         
         # Add content type
@@ -550,7 +535,7 @@ NOTE: Use a {spec['tone']} language suitable for the {content_type} format!"""
         return {
             "status": "success",
             "agent_type": "Content Writer Agent",
-            "framework": "Gemini 1.5 Flash + Structured Output",
+            "framework": "Gemini 2.0 Flash + Structured Output",
             "topic": topic,
             "content_type": content_type,
             "result": parsed_result,
@@ -569,9 +554,9 @@ NOTE: Use a {spec['tone']} language suitable for the {content_type} format!"""
 # ============================================================================ 
 
 def document_analysis_agent_task(document_description: str, gemini_key: str, document_content: str = "") -> Dict:
-    """Document Analysis Agent - Gemini Flash with document understanding."""
+    """Document Analysis Agent - Gemini 2.0 Flash + Document Understanding"""
     try:
-        model = GeminiModel(gemini_key, 'gemini-flash-latest')
+        client = genai.Client(api_key=gemini_key)
         
         if not document_content:
             return {
@@ -642,7 +627,10 @@ OUTPUT FORMAT (JSON):
 }}
 """
         
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt
+        )
         text = response.text.strip()
         
         try:
@@ -675,7 +663,7 @@ OUTPUT FORMAT (JSON):
         return {
             "status": "success",
             "agent_type": "Document Analysis Agent",
-            "framework": "Gemini 1.5 Flash Lite + Document Understanding",
+            "framework": "Gemini 2.0 Flash + Document Understanding",
             "result": parsed_result,
             "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         }
@@ -688,23 +676,17 @@ OUTPUT FORMAT (JSON):
         }
 
 # ============================================================================ 
-# CUSTOMER SUPPORT AGENT - Q&A with LangChain
-# ============================================================================ 
-
-# Customer Support Agent removed - replaced with Document Analysis
-
-# ============================================================================ 
-# CODE ASSISTANT AGENT - Code writing with CrewAI
+# CODE ASSISTANT AGENT - Code writing & Execution
 # ============================================================================ 
 
 def code_assistant_agent_task(task_description: str, language: str, gemini_key: str, existing_code: str = "") -> Dict:
-    """Code Assistant Agent - Gemini Flash with code execution."""
+    """Code Assistant Agent - Gemini 2.0 Flash + Code Execution (New SDK)"""
     try:
-        # Model with code execution tool
-        model = GeminiModel(
-            gemini_key,
-            'gemini-flash-latest',
-            tools='code_execution'
+        client = genai.Client(api_key=gemini_key)
+        
+        # Model config with code execution tool
+        config = types.GenerateContentConfig(
+            tools=[types.Tool(code_execution=types.ToolCodeExecution())]
         )
         
         existing_code_text = f"\n\nExisting Code:\n```{language}\n{existing_code[:2000]}\n```" if existing_code else ""
@@ -781,7 +763,11 @@ OUTPUT FORMAT (JSON):
 
 NOTE: Write and run real {language} code! Test framework: {spec['testing']} """
         
-        response = model.generate_content(prompt)
+        response = client.models.generate_content(
+            model="gemini-2.5-flash",
+            contents=prompt,
+            config=config
+        )
         text = response.text.strip()
         
         try:
@@ -816,7 +802,7 @@ NOTE: Write and run real {language} code! Test framework: {spec['testing']} """
         return {
             "status": "success",
             "agent_type": "Code Assistant Agent",
-            "framework": "Gemini 1.5 Flash Lite + Code Execution",
+            "framework": "Gemini 2.0 Flash + Code Execution",
             "task": task_description,
             "language": language,
             "result": parsed_result,
@@ -1524,7 +1510,7 @@ with col3:
 
 st.markdown("""
 <div style='text-align: center; color: gray; margin-top: 20px;'>
-    <p>🤖 AI Agent Control Panel v5.0 | Gemini Flash + Advanced Tools</p>
+    <p>🤖 AI Agent Control Panel v5.0 | Gemini 1.5 Flash + Advanced Tools</p>
     <p style='font-size: 0.8em;'>✨ Google Search | 🐍 Code Execution | 📋 Structured Output | 📄 Document Understanding</p>
 </div>
 """, unsafe_allow_html=True)

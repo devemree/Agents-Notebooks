@@ -9,14 +9,15 @@ from typing import List, Dict, Any, Optional, TypedDict
 from urllib.parse import urlparse, parse_qs
 
 from youtube_transcript_api import YouTubeTranscriptApi
-import yt_dlp
+import requests
 import tiktoken
 
-from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain.text_splitter import RecursiveCharacterTextSplitter
 from langchain_google_genai import ChatGoogleGenerativeAI, GoogleGenerativeAIEmbeddings
-from langchain_core.embeddings import Embeddings
+from langchain.embeddings.base import Embeddings
 from langchain_community.vectorstores import FAISS
 from langchain_core.documents import Document
+from google import genai
 
 from langgraph.graph import StateGraph, END
 
@@ -127,18 +128,18 @@ class YouTubeQAAgent:
             print(f"🤖 Model: {model_name}")
             
             # Gemini API key'i ayarla
+            os.environ["GOOGLE_API_KEY"] = api_key
+            
             # Gemini LLM
             self.llm = ChatGoogleGenerativeAI(
-                model=model_name if model_name.startswith("gemini") else "gemini-flash-latest",
-                google_api_key=api_key,
+                model=model_name if model_name.startswith("gemini") else "gemini-2.5-flash",
                 temperature=0.1,
                 max_tokens=2000
             )
             
             # Gemini embeddings
             self.embeddings = GoogleGenerativeAIEmbeddings(
-                model="gemini-embedding-001",
-                google_api_key=api_key,
+                model="models/embedding-001"
             )
             print("✅ Gemini LLM ve embeddings yapılandırıldı")
             
@@ -177,7 +178,7 @@ class YouTubeQAAgent:
             return None
     
     def get_video_info(self, state: VideoQAState) -> VideoQAState:
-        """Video bilgilerini alır"""
+        """Video bilgilerini alır (yt-dlp ve oEmbed ile)"""
         try:
             print("🔵 Video bilgileri alınıyor...")
             
@@ -186,17 +187,30 @@ class YouTubeQAAgent:
                 state["error_message"] = "Geçersiz YouTube URL"
                 return state
             
-            # Video başlığını al - farklı yöntemler dene
+            # Video başlığını al (1. Yöntem: yt-dlp, 2. Yöntem: YouTube oEmbed API)
+            video_title = None
             try:
-                with yt_dlp.YoutubeDL({"quiet": True, "no_warnings": True, "skip_download": True, "noplaylist": True}) as ydl:
+                import yt_dlp
+                ydl_opts = {'quiet': True, 'skip_download': True, 'no_warnings': True}
+                with yt_dlp.YoutubeDL(ydl_opts) as ydl:
                     info = ydl.extract_info(state["video_url"], download=False)
-                state["video_title"] = info.get("title") or f"YouTube Video ({video_id})"
-                print(f"✅ Video bulundu: {state['video_title']}")
+                    video_title = info.get('title')
+                    if video_title:
+                        print(f"✅ Video bulundu (yt-dlp): {video_title}")
             except Exception as e1:
-                print(f"⚠️ Video bilgisi alınamadı: {e1}")
-                # Son çare: sadece video ID
-                state["video_title"] = f"YouTube Video ({video_id})"
-                print(f"⚠️ Video ID kullanılıyor: {state['video_title']}")
+                print(f"⚠️ yt-dlp bilgisi alınamadı: {e1}")
+            
+            if not video_title:
+                try:
+                    oembed_url = f"https://www.youtube.com/oembed?url={state['video_url']}&format=json"
+                    res = requests.get(oembed_url, timeout=5)
+                    if res.status_code == 200:
+                        video_title = res.json().get("title")
+                        print(f"✅ Video bulundu (oEmbed): {video_title}")
+                except Exception as e2:
+                    print(f"⚠️ oEmbed hatası: {e2}")
+            
+            state["video_title"] = video_title or f"YouTube Video ({video_id})"
             
         except Exception as e:
             state["error_message"] = f"Video bilgisi alınamadı: {str(e)}"

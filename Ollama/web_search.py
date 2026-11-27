@@ -18,7 +18,7 @@ except ImportError:
 
 
 API_URL = "https://ollama.com/api/web_search"
-API_KEY = os.getenv("OLLAMA_API_KEY")
+API_KEY = os.environ.get("OLLAMA_API_KEY")
 
 if not API_KEY:
     print("Error: OLLAMA_API_KEY environment variable is not set.", file=sys.stderr)

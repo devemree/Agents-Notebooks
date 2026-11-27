@@ -1,45 +1,51 @@
-# 🦀 Rust Local AI Agent (Unsloth + ReAct + Skill++)
+# 🦀 Rust Local AI Agent (2026 SOTA Harness + Skill++ + WikiTrace + MCP)
 
-A high-performance autonomous agent written in modern **Rust (2024 Edition)** with **Tokio Async**. Powered 100% locally by **Unsloth Studio** (Qwen 3.5 4B & LFM3-Audio) with zero cloud API keys and near-zero memory footprint (~10 MB RAM).
+A high-performance, 100% local autonomous AI agent written in **Rust (2024 Edition)** with **Tokio Async**, powered by **Unsloth Studio** (`Qwen3.5-4B-MTP-GGUF` & `LiquidAI/LFM3-Audio-2B-GGUF`) with zero cloud API fees.
 
-## 🚀 Key Features
-- **⚡ Pure Rust Performance:** Async execution with Tokio runtime, type-safe error handling, and blazing-fast execution with ~10 MB RAM usage.
-- **🧠 Local LLM Engine:** Native integration with locally hosted Unsloth Studio (`http://127.0.0.1:8888/v1`), Ollama, vLLM, or LM Studio via OpenAI-compatible endpoints.
-- **🎙️ Multimodal Audio Reasoning:** End-to-end local speech recognition and audio analysis (`LiquidAI/LFM3-Audio`) for `.mp3` and `.wav` files without cloud latency.
-- **🔬 Skill++ Routing-Aware Optimization:**
-  - Implements the SOTA **Skill++** algorithm (*"Towards Lifelong Agents via Routing-Aware Skill Refinement"*).
-  - Automatically compares each skill against neighbors in the library.
-  - Dynamically rewrites tool descriptions with **Contrastive Differentiation** and explicit **Negative Exclusion Boundaries** (e.g., *"Do NOT use this for X; use <other_tool> instead"*), completely eliminating router confusion and skill substitution.
-- **🛠️ Type-Safe ReAct Tools:**
-  - `read_file(path)`: Safely reads file contents.
-  - `write_file(path, content)`: Creates or updates file content.
-  - `list_dir(path)`: Lists directory contents.
-  - `run_command(command)`: Executes system terminal commands.
-  - `web_search(query)`: Free web search via DuckDuckGo without any API key.
-  - `transcribe_audio(path)`: Listens to and transcribes local audio recordings.
-- **💬 Dual Execution Modes:** Supports both one-shot CLI task execution and an interactive REPL chat mode with dynamic `/skill++` triggers.
+## 🚀 Key Capabilities (November 2026 Architecture)
 
-## 🛠️ Setup & Usage
+- **⚡ Hybrid Tool-Calling Engine:** Primary OpenAI-compatible native `tools` / `tool_calls` execution with automatic `<think>` separation, inference speed telemetry (`tok/s`, KV cache hits), loop detection, and a balanced-JSON ReAct text fallback (`--plain-react`).
+- **🔄 Automatic Unsloth Model Loader:** Inspects `GET /v1/models` and automatically calls `POST /api/inference/load` when your configured GGUF model is unloaded.
+- **🔬 Skill++ with Persistent Cache:** Implements contrastive negative boundary refinement (*"Do NOT use this for X; use <other_tool> instead"*) cached by library fingerprint in `.agent_state/skill_cache.json` (`--skill++`, `--force-refine`, and live REPL `/skill++`).
+- **🧬 WikiTrace Evidence-Linked Memory (`arXiv:2611.14320`):** Extracts operational workspace insights only when strictly anchored to an observed execution step (`evidence_trace_id`, `evidence_tool`, `evidence_snippet`) in `.agent_state/memory.jsonl`.
+- **🛡️ Frozen-Weights Failure Guardrails (`arXiv:2611.11342`):** Captures failing tool patterns in `.agent_state/failures.jsonl` and injects avoidance rules into future matching prompts without retraining the model.
+- **📚 Learning by Doing (`arXiv:2611.01386`):** Compiles verified multi-step execution traces into reusable workflow skills in `.agent_state/compiled_skills.json`.
+- **🔒 Workspace Sandbox & Tool Receipts:** Canonical workspace boundary enforcement prevents path traversal outside the project root. `Supervised` mode auto-approves read-only diagnostics and prompts before arbitrary shell commands (`--yolo` enables autonomous shell execution while blocking catastrophic patterns). Every call writes a receipt to `.agent_state/receipts.jsonl`.
+- **🔌 Stdio MCP Client:** Drop an optional `mcp_servers.json` file in the workspace root to dynamically mount external MCP servers (`tools/list` + `tools/call`), automatically refined by Skill++.
 
-### 1. Configuration (.env)
-Create or verify the `.env` file in the project root:
+## 🛠️ Built-in Tools
+
+- `read_file(path)`: Reads a workspace file (UTF-8 safe truncation at 4000 bytes).
+- `write_file(path, content)`: Creates or overwrites a workspace file inside the sandbox.
+- `list_dir(path)`: Lists immediate directory entries.
+- `search_files(query, path?)`: Fast recursive case-insensitive text search across workspace source files.
+- `run_command(command)`: Executes PowerShell/shell commands inside the workspace under policy control.
+- `web_search(query)`: Free live search via DuckDuckGo.
+- `transcribe_audio(path)`: Local speech-to-text via `LiquidAI/LFM3-Audio-2B-GGUF`.
+
+## ⚙️ Configuration (`.env`)
+
 ```env
 UNSLOTH_API_URL=http://127.0.0.1:8888/v1
-UNSLOTH_API_KEY=sk-unsloth-2ab2d4bac872bae08d4e5b48560edc8c
+UNSLOTH_API_KEY=sk-unsloth-your-token-here
 UNSLOTH_MODEL=unsloth/Qwen3.5-4B-MTP-GGUF
 UNSLOTH_AUDIO_MODEL=LiquidAI/LFM3-Audio-2B-GGUF
 ```
 
-### 2. Build & Run
+## ▶️ Build, Test & Run
+
 ```bash
 cd Rust-Local-Agent
 
-# 1. Run with Skill++ optimization enabled
-cargo run -- --skill++ "List files in the src folder"
+# Run unit & integration test suite
+cargo test
 
-# 2. Standard execution
-cargo run -- "List files in the src folder"
+# One-shot task with Skill++ optimization (uses cache after first run)
+cargo run -- --skill++ "Inspect Cargo.toml and list dependencies"
 
-# 3. Interactive REPL mode (Type '/skill++' to optimize dynamically)
+# Autonomous shell mode (YOLO) + forced Skill++ refresh
+cargo run -- --force-refine --yolo "Run cargo test and summarize results"
+
+# Interactive REPL mode (/skill++, /tools, /memory, /skills, q)
 cargo run
 ```
